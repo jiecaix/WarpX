@@ -1653,7 +1653,7 @@ PhysicalParticleContainer::AccumulateTimeDomainRadiation (
             warpx::diagnostics::time_domain_radiation::accumulate_particle(
                 data, x, y, z, x_prev[ip], y_prev[ip], z_prev[ip],
                 ux_norm, uy_norm, uz_norm, ux_prev_norm, uy_prev_norm, uz_prev_norm,
-                time, dt, q * wp[ip]);
+                time, dt, q * wp[ip], /*leapfrog=*/true);
         });
         return;
     }
@@ -1667,9 +1667,10 @@ PhysicalParticleContainer::AccumulateTimeDomainRadiation (
         utils::parser::compileParser<7>(radiation->FilterParser()), this->m_mass, time);
     auto const ptd = pti.GetParticleTile().getConstParticleTileData();
 
-    amrex::Gpu::DeviceVector<long> flags(np_to_push);
-    amrex::Gpu::DeviceVector<long> offsets(np_to_push);
-    amrex::Gpu::DeviceVector<long> selected_indices(np_to_push);
+    // The selection kernels can still be using these buffers when the tile changes.
+    amrex::Gpu::AsyncVector<long> flags(np_to_push);
+    amrex::Gpu::AsyncVector<long> offsets(np_to_push);
+    amrex::Gpu::AsyncVector<long> selected_indices(np_to_push);
 
     long* const AMREX_RESTRICT p_flags = flags.dataPtr();
     long* const AMREX_RESTRICT p_offsets = offsets.dataPtr();
@@ -1710,7 +1711,7 @@ PhysicalParticleContainer::AccumulateTimeDomainRadiation (
         warpx::diagnostics::time_domain_radiation::accumulate_particle(
             data, x, y, z, x_prev[ip], y_prev[ip], z_prev[ip],
             ux_norm, uy_norm, uz_norm, ux_prev_norm, uy_prev_norm, uz_prev_norm,
-            time, dt, q * wp[ip]);
+            time, dt, q * wp[ip], /*leapfrog=*/true);
     });
 #endif
 }

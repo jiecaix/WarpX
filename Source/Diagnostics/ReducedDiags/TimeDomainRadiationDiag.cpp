@@ -25,7 +25,7 @@ TimeDomainRadiationDiag::TimeDomainRadiationDiag (std::string const& rd_name)
         "warpx.reduced_diags_names and <diag>.type.");
 
     m_data.resize(static_cast<std::size_t>(radiation->NumComponents())
-        * radiation->NumGridNodes(), 0._rt);
+        * radiation->NumGridNodes(), amrex::Real(0));
 
     if (amrex::ParallelDescriptor::IOProcessor() && m_write_header) {
         std::ofstream ofs{m_path + m_rd_name + "." + m_extension, std::ofstream::out};

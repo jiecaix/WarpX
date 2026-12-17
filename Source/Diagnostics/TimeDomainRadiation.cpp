@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 using namespace amrex;
 
@@ -76,6 +77,8 @@ TimeDomainRadiation::TimeDomainRadiation ()
         m_filter_parser = std::make_unique<amrex::Parser>(
             utils::parser::makeParser(
                 filter_function, {"t", "x", "y", "z", "ux", "uy", "uz"}));
+        // Populate the shared parser cache before OpenMP threads enter the tile loop.
+        (void)m_filter_parser->compile<7>();
     }
 
     WARPX_ALWAYS_ASSERT_WITH_MESSAGE(!m_species_names.empty(),
@@ -97,6 +100,13 @@ TimeDomainRadiation::TimeDomainRadiation ()
         ? (m_theta_max - m_theta_min) / (m_n_theta - 1) : amrex::Real(0);
     m_dphi = (m_n_phi > 1)
         ? (m_phi_max - m_phi_min) / (m_n_phi - 1) : amrex::Real(0);
+    // Both the writer and the reduction use int indices/counts.
+    WARPX_ALWAYS_ASSERT_WITH_MESSAGE(
+        m_n_time <= std::numeric_limits<int>::max() / m_n_components / m_n_theta / m_n_phi,
+        "TimeDomainRadiation exceeds the int reduction limit. Reduce the screen size.");
+    WARPX_ALWAYS_ASSERT_WITH_MESSAGE(
+        m_time_min + m_dt_screen > m_time_min && m_time_max - m_dt_screen < m_time_max,
+        "TimeDomainRadiation bin width is not resolvable at this precision.");
     m_num_grid_nodes = m_n_time * m_n_theta * m_n_phi;
 
     Allocate();

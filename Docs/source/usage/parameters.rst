@@ -3449,6 +3449,17 @@ This shifts analysis from post-processing to runtime calculation of reduction op
     the first and the second columns in the output file are
     the time step and the corresponding physical time in seconds, respectively.
 
+    * ``TimeDomainRadiation``
+        Accumulates the signed electric radiation field of selected particles on a spherical screen.
+        Use one diagnostic of this type in a 3D explicit run.
+        Specify ``species``, ``radius`` (m), ``n_time``, ``time_min``, ``time_max`` (s),
+        ``n_theta``, ``theta_min``, ``theta_max``, ``n_phi``, ``phi_min`` and ``phi_max`` (angles in radians).
+        The screen has ``n_time - 1`` physical time bins and one final zero plane marking the upper edge.
+        The default ``far_field_approx = 1`` uses plane-wave delays.
+        With ``reset_after_output = 0`` (default), each output includes all previous contributions.
+        See :ref:`Vector THz radiation <dataanalysis-vector-thz>` for filtering, normalization,
+        the output format and a complete example.
+
     * ``ParticleEnergy``
         This type computes the total and mean relativistic particle kinetic energy among all species:
 

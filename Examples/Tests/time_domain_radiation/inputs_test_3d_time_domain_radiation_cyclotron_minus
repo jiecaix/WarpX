@@ -1,0 +1,51 @@
+# Axial radiation of one electron in a uniform external B_z.
+# The first and last emitted segments straddle the two screen boundaries.
+max_step = 1025
+amr.n_cell = 8 8 8
+amr.max_level = 0
+geometry.dims = 3
+geometry.prob_lo = -1.0e-4 -1.0e-4 -1.0e-4
+geometry.prob_hi =  1.0e-4  1.0e-4  1.0e-4
+
+algo.maxwell_solver = Yee
+algo.particle_pusher = Boris
+algo.particle_shape = 1
+warpx.const_dt = 3.90625e-15
+warpx.reduced_diags_names = rad
+
+boundary.field_lo = periodic periodic periodic
+boundary.field_hi = periodic periodic periodic
+boundary.particle_lo = periodic periodic periodic
+boundary.particle_hi = periodic periodic periodic
+
+particles.species_names = electron
+particles.B_ext_particle_init_style = constant
+particles.B_external_particle = 0.0 0.0 -35.902042585837
+
+electron.charge = -q_e
+electron.mass = m_e
+electron.injection_style = SingleParticle
+electron.single_particle_pos = 0.0 0.0 0.0
+electron.single_particle_u = 0.1 0.0 0.0
+electron.single_particle_weight = 1.0
+electron.do_not_deposit = 1
+electron.do_not_gather = 1
+
+rad.type = TimeDomainRadiation
+rad.intervals = 1025:1025
+rad.precision = 17
+rad.species = electron
+rad.n_time = 1025
+rad.n_theta = 1
+rad.n_phi = 1
+rad.time_min = 0
+rad.time_max = 4.0e-12
+rad.theta_min = 0
+rad.theta_max = 0
+rad.phi_min = 0
+rad.phi_max = 0
+rad.radius = 1.0
+rad.far_field_approx = 1
+rad.reset_after_output = 0
+rad.filter.unistride = 1
+rad.filter.random_fraction = 1.0

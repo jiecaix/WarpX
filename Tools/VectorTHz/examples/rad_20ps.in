@@ -1,0 +1,23 @@
+# Merge this fragment with a 3D explicit electron input. Adapt species,
+# time bounds and the sole output iteration to the real simulation.
+# Example: 25,001 full 1 fs steps, no periodic crossing, source near z=0.
+# This is ONE time-domain diagnostic. Preserve other reduced diagnostic names.
+warpx.reduced_diags_names = rad
+rad.type = TimeDomainRadiation
+rad.intervals = 25001:25001
+rad.precision = 17
+rad.species = electron
+rad.n_time = 2001
+rad.n_theta = 17
+rad.n_phi = 33
+rad.time_min = 2.0e-12
+rad.time_max = 2.2e-11
+rad.theta_min = 0.0
+rad.theta_max = 0.4
+rad.phi_min = 0.0
+rad.phi_max = 6.283185307179586
+rad.radius = 1.0
+rad.far_field_approx = 1
+rad.reset_after_output = 0
+rad.filter.random_fraction = 1.0
+rad.filter.unistride = 1

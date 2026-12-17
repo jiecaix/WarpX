@@ -37,15 +37,14 @@ struct TimeDomainRadiationDeviceData
 namespace warpx::diagnostics::time_domain_radiation
 {
     AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
-    amrex::Real component_offset (
+    int component_offset (
         TimeDomainRadiationDeviceData const& data,
         int const component,
         int const it,
         int const ith,
         int const iph) noexcept
     {
-        return static_cast<amrex::Real>(
-            (((component * data.n_time + it) * data.n_theta + ith) * data.n_phi + iph));
+        return ((component * data.n_time + it) * data.n_theta + ith) * data.n_phi + iph;
     }
 
     AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
@@ -63,34 +62,33 @@ namespace warpx::diagnostics::time_domain_radiation
             time_ret_prev = tmp;
         }
 
-        if (time_ret_prev < data.time_min || time_ret > data.time_max) {
-            return;
-        }
+        // n_time is the number of edges. The last output row is a
+        // sentinel, never a bin. Intersect before converting to an index.
+        if (!(time_ret > time_ret_prev) || time_ret <= data.time_min ||
+            time_ret_prev >= data.time_max) { return; }
+        amrex::Real const lo = time_ret_prev < data.time_min ? data.time_min : time_ret_prev;
+        amrex::Real const hi = time_ret > data.time_max ? data.time_max : time_ret;
+        if (!(hi > lo)) { return; }
 
-        int it_prev = static_cast<int>((time_ret_prev - data.time_min) / data.dt_screen);
-        int it = static_cast<int>((time_ret - data.time_min) / data.dt_screen);
-        if (it_prev < 0 || it < 0 || it_prev >= data.n_time || it >= data.n_time) {
-            return;
-        }
-
-        for (int idx = it_prev; idx < it; ++idx) {
-            amrex::Real const next_time = data.time_min + (idx + 1) * data.dt_screen;
-            amrex::Real const weight = next_time - time_ret_prev;
-            for (int c = 0; c < data.n_components; ++c) {
-                amrex::Gpu::Atomic::AddNoRet(
-                    data.field + static_cast<long>(
-                        (((c * data.n_time + idx) * data.n_theta + ith) * data.n_phi + iph)),
-                    weight * far_field[c]);
+        int first = static_cast<int>((lo - data.time_min) / data.dt_screen);
+        if (first >= data.n_time - 1) { first = data.n_time - 2; }
+        // The quotient can round up at an internal edge.
+        if (first > 0 && data.time_min + first * data.dt_screen > lo) { --first; }
+        amrex::Real left = lo;
+        for (int j = first; j < data.n_time - 1; ++j) {
+            amrex::Real const edge = j == data.n_time - 2
+                ? data.time_max : data.time_min + (j + 1) * data.dt_screen;
+            amrex::Real const right = edge < hi ? edge : hi;
+            if (right > left) {
+                for (int c = 0; c < data.n_components; ++c) {
+                    // Tiles share a screen on both OpenMP hosts and GPU devices.
+                    amrex::HostDevice::Atomic::Add(
+                        data.field + component_offset(data, c, j, ith, iph),
+                        (right - left) * far_field[c]);
+                }
+                left = right;
             }
-            time_ret_prev = next_time;
-        }
-
-        amrex::Real const weight = time_ret - time_ret_prev;
-        for (int c = 0; c < data.n_components; ++c) {
-            amrex::Gpu::Atomic::AddNoRet(
-                data.field + static_cast<long>(
-                    (((c * data.n_time + it) * data.n_theta + ith) * data.n_phi + iph)),
-                weight * far_field[c]);
+            if (edge >= hi) { break; }
         }
     }
 
@@ -111,8 +109,10 @@ namespace warpx::diagnostics::time_domain_radiation
         amrex::Real const uz_prev,
         amrex::Real const time,
         amrex::Real const dt,
-        amrex::Real const charge) noexcept
+        amrex::Real const charge,
+        bool const leapfrog = false) noexcept
     {
+        if (!(dt > amrex::Real(0))) { return; }
         amrex::Real const gamma = std::sqrt(amrex::Real(1) + ux*ux + uy*uy + uz*uz);
         amrex::Real const gamma_prev =
             std::sqrt(amrex::Real(1) + ux_prev*ux_prev + uy_prev*uy_prev + uz_prev*uz_prev);
@@ -124,7 +124,22 @@ namespace warpx::diagnostics::time_domain_radiation
             (beta[0] - beta_prev[0]) / dt,
             (beta[1] - beta_prev[1]) / dt,
             (beta[2] - beta_prev[2]) / dt};
-        amrex::Real const time_prev = time - dt;
+        // Explicit WarpX full push: x at n,n+1 but momenta at n-1/2,n+1/2.
+        // A trajectory replay can instead supply synchronous endpoints.
+        using Real = amrex::Real;
+        Real const half = Real(0.5);
+        Real const tr = leapfrog ? time - half * dt : time;
+        Real const tl = tr - dt;
+        amrex::GpuArray<Real, 3> xl{x_prev, y_prev, z_prev};
+        amrex::GpuArray<Real, 3> xr{x, y, z};
+        amrex::GpuArray<Real, 3> bm{};
+        for (int j = 0; j < 3; ++j) {
+            bm[j] = half * (beta_prev[j] + beta[j]);
+            if (leapfrog) {
+                xr[j] = xl[j] + half * (xr[j] - xl[j]);
+                xl[j] -= half * dt * PhysConst::c * beta_prev[j];
+            }
+        }
 
         for (int ith = 0; ith < data.n_theta; ++ith) {
             amrex::Real const sin_theta = data.sin_theta[ith];
@@ -135,43 +150,50 @@ namespace warpx::diagnostics::time_domain_radiation
                     sin_theta * data.sin_phi[iph],
                     cos_theta};
                 amrex::Real radius = data.radius;
-                amrex::Real time_ret = time - (n[0]*x + n[1]*y + n[2]*z) / PhysConst::c;
-                amrex::Real time_ret_prev =
-                    time_prev - (n[0]*x_prev + n[1]*y_prev + n[2]*z_prev) / PhysConst::c;
+                Real const dr = n[0]*xr[0] + n[1]*xr[1] + n[2]*xr[2];
+                Real const dl = n[0]*xl[0] + n[1]*xl[1] + n[2]*xl[2];
+                Real time_ret = tr - dr / PhysConst::c;
+                Real time_ret_prev = tl - dl / PhysConst::c;
 
                 if (!data.far_field_approx) {
-                    amrex::GpuArray<amrex::Real, 3> r{
-                        data.radius*n[0] - x,
-                        data.radius*n[1] - y,
-                        data.radius*n[2] - z};
-                    amrex::Real const rnorm =
-                        std::sqrt(r[0]*r[0] + r[1]*r[1] + r[2]*r[2]);
-                    time_ret = time + (rnorm - data.radius) / PhysConst::c;
-
-                    r = amrex::GpuArray<amrex::Real, 3>{
-                        data.radius*n[0] - x_prev,
-                        data.radius*n[1] - y_prev,
-                        data.radius*n[2] - z_prev};
-                    radius = std::sqrt(r[0]*r[0] + r[1]*r[1] + r[2]*r[2]);
-                    n = amrex::GpuArray<amrex::Real, 3>{
-                        r[0] / radius, r[1] / radius, r[2] / radius};
-                    time_ret_prev = time_prev + (radius - data.radius) / PhysConst::c;
+                    // Exact endpoint path differences, radiation term only.
+                    // Rationalize |R*n-x|-R to avoid subtracting large radii.
+                    Real rr2 = Real(0), rl2 = Real(0), rm2 = Real(0);
+                    Real xr2 = Real(0), xl2 = Real(0);
+                    for (int j = 0; j < 3; ++j) {
+                        Real const rr = data.radius*n[j] - xr[j];
+                        Real const rl = data.radius*n[j] - xl[j];
+                        n[j] = half * (rr + rl);
+                        rr2 += rr*rr;
+                        rl2 += rl*rl;
+                        rm2 += n[j]*n[j];
+                        xr2 += xr[j]*xr[j];
+                        xl2 += xl[j]*xl[j];
+                    }
+                    if (!(rm2 > Real(0) && rr2 > Real(0) && rl2 > Real(0))) { continue; }
+                    radius = std::sqrt(rm2);
+                    for (int j = 0; j < 3; ++j) { n[j] /= radius; }
+                    time_ret = tr + (xr2 - Real(2)*data.radius*dr)
+                        / ((std::sqrt(rr2) + data.radius) * PhysConst::c);
+                    time_ret_prev = tl + (xl2 - Real(2)*data.radius*dl)
+                        / ((std::sqrt(rl2) + data.radius) * PhysConst::c);
                 }
+                if (!(time_ret > time_ret_prev)) { continue; }
 
                 amrex::Real const one_minus_n_dot_beta =
                     amrex::Real(1) -
-                    (n[0]*beta_prev[0] + n[1]*beta_prev[1] + n[2]*beta_prev[2]);
+                    (n[0]*bm[0] + n[1]*bm[1] + n[2]*bm[2]);
                 amrex::Real const denom =
                     one_minus_n_dot_beta * one_minus_n_dot_beta * one_minus_n_dot_beta
                     * radius;
-                if (denom == amrex::Real(0)) {
+                if (!(denom > amrex::Real(0))) {
                     continue;
                 }
 
                 amrex::GpuArray<amrex::Real, 3> const a{
-                    n[0] - beta_prev[0],
-                    n[1] - beta_prev[1],
-                    n[2] - beta_prev[2]};
+                    n[0] - bm[0],
+                    n[1] - bm[1],
+                    n[2] - bm[2]};
                 amrex::GpuArray<amrex::Real, 3> const b{
                     a[1]*beta_dot[2] - a[2]*beta_dot[1],
                     a[2]*beta_dot[0] - a[0]*beta_dot[2],

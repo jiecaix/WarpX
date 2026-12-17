@@ -9,7 +9,6 @@ import numpy as np
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
-
 path = Path("diags/reducedfiles/rad.txt")
 if not path.exists():
     raise RuntimeError(f"Missing TimeDomainRadiation diagnostic: {path}")
@@ -35,7 +34,11 @@ if max(abs(value) for value in field_values) <= 0.0:
 
 data = np.array(rows)
 data = data[data[:, 0] == np.max(data[:, 0])]
-times = np.unique(data[:, 3])
+edges = np.unique(data[:, 3])
+if edges.size < 2 or np.any(data[data[:, 3] == edges[-1], 6:9] != 0.0):
+    raise RuntimeError("Expected a final zero plane marking the right edge")
+data = data[data[:, 3] < edges[-1]]
+times = 0.5 * (edges[1:] + edges[:-1])
 thetas = np.unique(data[:, 4])
 phis = np.unique(data[:, 5])
 
@@ -47,7 +50,7 @@ for component_index in range(3):
     for row in data:
         if row[5] != phis[phi_index]:
             continue
-        it = np.where(times == row[3])[0][0]
+        it = int(row[2])
         ith = np.where(thetas == row[4])[0][0]
         theta_signal[ith, it] = row[6 + component_index]
     theta_signals.append(theta_signal)
@@ -67,7 +70,7 @@ image = axes[0].imshow(
     cmap="bwr",
     vmin=-vmax,
     vmax=vmax,
-    extent=[times[0] * 1.0e15, times[-1] * 1.0e15, thetas[0], thetas[-1]],
+    extent=[edges[0] * 1.0e15, edges[-1] * 1.0e15, thetas[0], thetas[-1]],
 )
 axes[0].set_xlabel("radiation time (fs)")
 axes[0].set_ylabel("theta (rad)")
