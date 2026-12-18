@@ -130,6 +130,54 @@ along the observation direction. The field should be ten times the unit-weight r
 Select only weights 2 and 4 and verify that the sum of incremental outputs yields six times that
 result. Scale the error by the global peak field to avoid division by zero in dark bins.
 
+PICMI interface and paired tests
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+The ``TimeDomainRadiation`` branch of ``pywarpx.picmi.ReducedDiagnostic`` translates
+the screen parameters into the existing reduced diagnostic input group.
+``_handle_time_domain_radiation`` stores species references until the simulation
+assigns names. It also maps Python filter keywords to the dotted WarpX keys.
+Only constants referenced by the filter expression enter ``my_constants``.
+The normal expression handling resolves name collisions with other inputs.
+No Python callback is required during particle pushes.
+
+To run both front ends, enable the executable and bindings in the same double-precision
+3D build. Starting from the OpenMP configuration above, install the Python dependencies
+in the active environment before configuring the build.
+
+.. code-block:: bash
+
+   python -m pip install -r requirements.txt matplotlib
+   cmake -S . -B build -DWarpX_APP=ON -DWarpX_PYTHON=ON \
+       -DPython_EXECUTABLE="$(command -v python)"
+   cmake --build build --parallel 4
+   ctest --test-dir build -R '^test_3d_time_domain_radiation' --output-on-failure
+
+The five Python inputs call ``sim.step()`` directly. Each runs the same physics
+analysis as the corresponding text input. In a combined build, ``analysis_picmi.py``
+also runs as the ``.checksum`` step for each pair. It compares all snapshots in
+writer order, including the initial output when present and the terminal planes.
+The first six columns must match exactly. The largest absolute error across the
+three signed field components must not exceed :math:`10^{-12}` times the largest
+absolute reference component in double precision, or :math:`10^{-5}` in single
+or mixed precision. This normalization remains defined on dark directions.
+
+The complete double-precision suite contains ten runs, ten physics analyses
+and five comparisons. Selecting only the comparison steps also schedules their
+prerequisites through CTest fixtures, which keep the output directories until
+the comparisons finish. With just one front end enabled, its simulations and
+physics analyses run independently. The two cyclotron cases and the radial case
+require double precision for fields and particles.
+
+.. code-block:: bash
+
+   ctest --test-dir build -R '^test_3d_time_domain_radiation.*_picmi\.checksum$' -V
+
+For a failed comparison, check the proper velocity units, boundary conditions,
+particle shape and interval expression first. Inspect the values of analytic field
+constants in ``warpx_used_inputs`` if the phase differs. Export a PICMI simulation
+with ``sim.write_input_file("inputs")`` to isolate input translation from execution.
+
 Analytic kernel tests
 ~~~~~~~~~~~~~~~~~~~~~
 

@@ -125,6 +125,66 @@ Agreement tests the clipping of individual segments. To recover contributions di
 an older executable, rerun the simulation with the corrected diagnostic. For a finite pulse, also measure
 the energy in the added tails to determine whether the original window captured the signal.
 
+Run a PICMI input
+-----------------
+
+Each text input in ``Examples/Tests/time_domain_radiation`` has a standalone Python
+counterpart with the same name and the suffix ``_picmi.py``. Run each script in its own
+directory so that a new simulation does not overwrite a previous ``rad.txt``.
+Use the Python bindings built from this source tree with ``WarpX_PYTHON=ON`` and
+``WarpX_DIMS=3``. See :ref:`developers-time-domain-radiation` for build and test commands.
+
+For example, run the positive-field cyclotron case from the repository root.
+The following commands use the default Linux build location for the Python modules.
+Omit the ``build/lib/site-packages`` entry if the matching package is already installed.
+
+.. code-block:: bash
+
+   export PYTHONPATH="$PWD/build/lib/site-packages:$PWD/Tools/PostProcessing${PYTHONPATH:+:$PYTHONPATH}"
+   cases="$PWD/Examples/Tests/time_domain_radiation"
+   mkdir -p build/picmi-plus
+   (
+       cd build/picmi-plus
+       python "$cases/inputs_test_3d_time_domain_radiation_cyclotron_plus_picmi.py"
+       python "$cases/analysis_cyclotron.py" plus
+   )
+
+The script calls ``sim.step()`` through the Python bindings. To inspect the generated WarpX
+parameters instead, replace this call with ``sim.write_input_file("inputs")``.
+Writing an input file alone does not advance the particles. Run the exported file with
+the matching WarpX executable in a separate directory to compare results.
+Both front ends use the same C++ radiation kernel, units, columns and terminal plane.
+
+.. literalinclude:: ../../../../Examples/Tests/time_domain_radiation/inputs_test_3d_time_domain_radiation_cyclotron_plus_picmi.py
+   :language: python
+
+To adapt the case, keep the following conventions in mind.
+
+* ``picmi.ParticleListDistribution`` takes proper velocity in m/s.
+  For the normalized x momentum 0.1 in the text input, pass
+  ``ux=0.1 * picmi.constants.c``. The macroparticle weight is unchanged.
+* ``species`` accepts one PICMI species, a species name, or a sequence of these.
+  Register the species with ``sim.add_species``. The simulation resolves automatically
+  assigned names before setting up the diagnostic. Use a single screen for a coherent sum.
+* ``period`` maps to ``rad.intervals``. An integer interval can include an initial
+  snapshot at simulation time zero. An explicit range such as ``"1025:1025"``
+  selects the final step alone. Use ``precision=17`` to retain double-precision
+  timestamps in the ASCII output.
+* ``filter_random_fraction``, ``filter_unistride`` and ``filter_function`` map to
+  ``filter.random_fraction``, ``filter.unistride`` and ``filter.function(t,x,y,z,ux,uy,uz)``.
+  The filter sees normalized momentum. For example, pass ``filter_function="uz > u_cut"``
+  and ``u_cut=0.5`` to the diagnostic to select forward particles above a threshold.
+  Reducing the particle sample changes the coherent field.
+* ``far_field_approx`` defaults to ``True``. The default ``reset_after_output=False``
+  retains the accumulated field. Keep the same grid and use the appropriate read mode
+  described below if several outputs share one file.
+
+The basic example exercises a short screen with a negative start time.
+The two cyclotron inputs test opposite signs of ``Bz``. The radial example supplies a
+time-dependent electric field with ``picmi.AnalyticAppliedField``, and the undulator
+example combines a spatially varying magnetic field with a particle filter.
+The latter evaluates the undulator wavenumber in the WarpX parser, as in the text input.
+
 Add a screen to an existing simulation
 --------------------------------------
 

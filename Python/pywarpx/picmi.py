@@ -4534,8 +4534,9 @@ class ReducedDiagnostic(picmistandard.base._ClassWithInit, WarpXDiagnosticBase):
         The name of this diagnostic which will also be the name of the data
         file written to disk.
 
-    period: integer
-        The simulation step interval at which to output this diagnostic.
+    period: int or str
+        The output interval or WarpX interval expression, e.g. ``"1025:1025"``
+        for a single output at step 1025.
 
     path: string
         The file path in which the diagnostic file should be written.
@@ -4546,9 +4547,45 @@ class ReducedDiagnostic(picmistandard.base._ClassWithInit, WarpXDiagnosticBase):
     separator: string
         The separator between row values in the output file.
 
-    species: species instance
-        The name of the species for which to calculate the diagnostic, required for
-        diagnostic types 'BeamRelevant', 'ParticleHistogram', 'ParticleHistogram2D', and 'ParticleExtrema'
+    species: ``Species``, str, list or tuple
+        Required for 'BeamRelevant', 'ParticleHistogram', 'ParticleHistogram2D',
+        'ParticleExtrema' and 'TimeDomainRadiation'. The latter also accepts
+        a species name or a sequence of species or names. Their signed fields
+        are added coherently on a single 3D radiation screen.
+
+    n_time: int
+        For 'TimeDomainRadiation', number of time edges. The final row marks
+        the upper edge of the last of ``n_time - 1`` physical bins.
+
+    time_min, time_max: float
+        Lower and upper arrival times in seconds with the common delay R/c removed.
+
+    n_theta, n_phi: int
+        Numbers of polar and azimuthal samples for 'TimeDomainRadiation'.
+
+    theta_min, theta_max, phi_min, phi_max: float
+        Inclusive angular bounds in radians. A single sample uses the lower bound.
+
+    radius: float
+        Observer distance in metres for 'TimeDomainRadiation'.
+
+    far_field_approx: bool
+        Use far-field arrival times and directions by default. If false, use finite distances
+        for the radiation term only.
+
+    reset_after_output: bool
+        Clear the accumulated radiation field after each output. Defaults to False.
+
+    filter_random_fraction: float
+        Fraction of particles to sample for radiation, between zero and one. Defaults to 1.0.
+        Filtering does not rescale particle weights.
+
+    filter_unistride: int
+        Positive stride for uniform particle selection in 'TimeDomainRadiation'. Defaults to 1.
+
+    precision: int
+        Output precision of this radiation diagnostic in significant digits.
+        Inherits the reduced diagnostic precision when omitted.
 
     bin_number: integer
         For diagnostic type 'ParticleHistogram', the number of bins used for the histogram
@@ -4566,7 +4603,9 @@ class ReducedDiagnostic(picmistandard.base._ClassWithInit, WarpXDiagnosticBase):
         For diagnostic type 'ParticleHistogram', the function evaluated to produce the histogram data
 
     filter_function: string, optional
-        For diagnostic types 'ParticleHistogram' and 'ParticleHistogram2D', the function to filter whether particles are included in the histogram
+        Particle selection expression for 'ParticleHistogram', 'ParticleHistogram2D'
+        or 'TimeDomainRadiation'. The radiation filter takes ``t,x,y,z,ux,uy,uz``.
+        Constants used in the expression may be passed as extra keyword arguments.
 
     bin_max_abs: float
         For diagnostic type 'ParticleHistogram2D', the maximum value of the bins for the abscissa axis.
@@ -4689,6 +4728,8 @@ class ReducedDiagnostic(picmistandard.base._ClassWithInit, WarpXDiagnosticBase):
                 kw = self._handle_particle_histogram(**kw)
             elif self.type == "ParticleHistogram2D":
                 kw = self._handle_particle_histogram2d(**kw)
+        elif self.type == "TimeDomainRadiation":
+            kw = self._handle_time_domain_radiation(**kw)
         elif self.type == "FieldProbe":
             kw = self._handle_field_probe(**kw)
         elif self.type == "FieldReduction":
@@ -4701,6 +4742,78 @@ class ReducedDiagnostic(picmistandard.base._ClassWithInit, WarpXDiagnosticBase):
             )
 
         self.handle_init(kw)
+
+    def _handle_time_domain_radiation(self, **kw):
+        """Map the spherical screen and particle filters to WarpX inputs."""
+        species = kw.pop("species", None)
+        if isinstance(species, (Species, str)):
+            species = [species]
+        if not np.iterable(species):
+            raise TypeError(
+                "TimeDomainRadiation requires a species or sequence of species"
+            )
+        # Unnamed PICMI species receive their names during simulation initialization.
+        self._radiation_species = list(species)
+        if not self._radiation_species or not all(
+            isinstance(sp, (Species, str)) for sp in self._radiation_species
+        ):
+            raise ValueError("TimeDomainRadiation requires at least one valid species")
+
+        def integer(key, minimum=1):
+            value = kw.pop(key, None)
+            if (
+                not isinstance(value, (int, np.integer))
+                or isinstance(value, bool)
+                or value < minimum
+            ):
+                raise ValueError(f"{key} must be an integer >= {minimum}")
+            return int(value)
+
+        self.n_time = integer("n_time", minimum=2)
+        self.n_theta = integer("n_theta")
+        self.n_phi = integer("n_phi")
+        for key in (
+            "time_min",
+            "time_max",
+            "theta_min",
+            "theta_max",
+            "phi_min",
+            "phi_max",
+            "radius",
+        ):
+            value = kw.pop(key, None)
+            if value is None or not np.isfinite(value):
+                raise ValueError(f"TimeDomainRadiation requires a finite {key}")
+            setattr(self, key, value)
+        if self.time_max <= self.time_min or self.radius <= 0:
+            raise ValueError(
+                "TimeDomainRadiation requires time_max > time_min and radius > 0"
+            )
+
+        for key in ("far_field_approx", "reset_after_output"):
+            if key in kw:
+                value = kw.pop(key)
+                if value not in (False, True):
+                    raise ValueError(f"{key} must be a boolean")
+                setattr(self, key, bool(value))
+        if "precision" in kw:
+            self.precision = integer("precision")
+        if "filter_random_fraction" in kw:
+            fraction = kw.pop("filter_random_fraction")
+            if not 0 <= fraction <= 1:
+                raise ValueError("filter_random_fraction must be in [0, 1]")
+            setattr(self, "filter.random_fraction", fraction)
+        if "filter_unistride" in kw:
+            setattr(self, "filter.unistride", integer("filter_unistride"))
+        expression = kw.pop("filter_function", None)
+        if expression is not None:
+            if not isinstance(expression, str) or not expression.strip():
+                raise ValueError("filter_function must be a nonempty expression")
+            setattr(self, "filter.function(t,x,y,z,ux,uy,uz)", expression)
+            for key in list(kw):
+                if re.search(rf"\b{re.escape(key)}\b", expression):
+                    self.user_defined_kw[key] = kw.pop(key)
+        return kw
 
     def _handle_field_probe(self, **kw):
         """Utility function to grab required inputs for a field probe from kw"""
@@ -4834,12 +4947,33 @@ class ReducedDiagnostic(picmistandard.base._ClassWithInit, WarpXDiagnosticBase):
         return kw
 
     def diagnostic_initialize_inputs(self):
+        if self.type == "TimeDomainRadiation":
+            if pywarpx.geometry.dims != "3":
+                raise ValueError("TimeDomainRadiation requires a 3D Cartesian grid")
+            if any(
+                diag.argvattrs.get("type") == self.type
+                for diag in pywarpx.reduced_diagnostics._diagnostics_dict.values()
+            ):
+                raise ValueError("Only one TimeDomainRadiation screen is supported")
+            self.species = [
+                sp if isinstance(sp, str) else sp.name for sp in self._radiation_species
+            ]
+            for name in self.species:
+                if name not in pywarpx.particles.species_names:
+                    raise ValueError(f"Unknown TimeDomainRadiation species: {name!r}")
+
         self.add_diagnostic()
 
         self.mangle_dict = pywarpx.my_constants.add_keywords(self.user_defined_kw)
 
+        # Only emit simulation inputs, not the dictionaries used to resolve constants.
         for key, value in self.__dict__.items():
-            if not key.startswith("_") and key not in ["name", "diagnostic"]:
+            if not key.startswith("_") and key not in (
+                "name",
+                "diagnostic",
+                "user_defined_kw",
+                "mangle_dict",
+            ):
                 if key.endswith(")"):
                     # Analytic expressions require processing to deal with constants
                     expression = pywarpx.my_constants.mangle_expression(
