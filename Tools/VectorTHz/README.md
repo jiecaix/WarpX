@@ -43,6 +43,16 @@ with np.load("results/e2e/screen.npz", allow_pickle=False) as d:
     print("J in aperture", d["df_Hz"] * d["dW_df"].sum())
 ```
 
+### 径向偏振与宽窄窗对照
+
+在同一个工具目录中运行[轴向振荡算例](docs/radial.md)。脚本两次启动 WarpX，分别记录 0.5–4.5 ps 和 0–5 ps，保持时间箱宽为 15.625 fs。它会把两份三分量场对齐到相同的物理时刻，分别检查全窗、首箱和末箱，并绘制前半球 1 THz 偏振方向。
+
+```bash
+python -m examples.radial ../../build/bin/warpx.3d results/radial
+```
+
+打开 `results/radial/radial.png` 查看方向图和解析波形对照。`results/radial/validation.json` 中的 `nested_edge_error_over_peak` 是两个窗在原首末时间箱的最大矢量场差除以窄窗峰值。它和 `edge_peak_ratio` 所衡量的边缘幅值是两个独立的量。
+
 ## 3. 接到自己的输入文件
 
 把 [rad_20ps.in](examples/rad_20ps.in) 合入已有三维输入，保留原有的其他诊断名。它是诊断片段，假设 25001 个 1 fs 步、电子物种名为 `electron`。改用实际的物种、观察窗和末次输出步。此实现只允许一个时域辐射屏，可同时选择多个物种并相干相加。
@@ -66,6 +76,8 @@ python -m vthz /path/to/diags/reducedfiles/rad.txt --shape 2001 17 33 \
     --keep-time --block 64 -o results/field.npz
 python -m vthz.plot results/field.npz --thz 1 -o results/field_1THz.png
 ```
+
+使用本工具时，`n_time` 至少为 3，才能形成两个可读箱。要得到非 DC、非 Nyquist 的偏振频点，矩形窗至少需要 4 个边界，Hann 窗至少需要 5 个边界。多点角轴必须严格递增。实际选窗应按[源区几何与到达时间](docs/kernel.md#观察时间窗的选取与复核)预留保护区。
 
 一个输出含 `n_time*n_theta*n_phi` 行。列依次为从零计的步号、模拟时间、时间索引、屏时间左边界、极角、方位角、Ex、Ey、Ez。最后一个时间平面必须全零。读入后每个值是对应时间箱的平均场，采用箱中心时间。程序会核对网格和帧结构。指定 `--shape` 有助于识别截断。
 

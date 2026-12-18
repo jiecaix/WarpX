@@ -39,6 +39,29 @@ and last bins, the phase and the absolute field scale. The on-axis FFT peak is a
 give :math:`S_3/S_0` near -1 and +1 respectively. The additional ``--tiles`` option
 checks four weighted particles, particle selection and repeated output.
 
+Check a radially polarized field
+--------------------------------
+
+With the same executable, run the axial oscillator from ``Tools/VectorTHz``:
+
+.. code-block:: bash
+
+   python -m examples.radial ../../build/bin/warpx.3d results/radial
+
+The oscillator radiates a meridional field over the forward hemisphere.
+In the transported basis the normalized Stokes vector at 1 THz is
+:math:`(\cos(2\phi),\sin(2\phi),0)` off the dark axis.
+Inspect ``results/radial/radial.png`` for the measured polarization axes
+and a comparison with the analytic equatorial waveform.
+
+The driver runs two screens over 0.5 to 4.5 ps and 0 to 5 ps at the same
+15.625 fs bin width. It matches the overlapping time bins before comparing
+the Cartesian vector fields. In ``validation.json`` the quantity
+``nested_edge_error_over_peak`` compares the narrow screen's first and last
+bins with the corresponding interior bins of the wide screen. A small
+difference validates numerical clipping. For a finite pulse, also check
+the energy outside the original window before deciding it was long enough.
+
 Time, geometry and units
 ------------------------
 

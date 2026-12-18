@@ -57,7 +57,9 @@ CMake 已包含正式诊断源码。本次同步补齐两处 GNU Make 源文件�
 
 ## 4. 验证记录
 
-本次使用 GNU C++ 14.2、CMake 4.5.1、Python 3.12、NumPy 2.3.5 和 [AMReX 26.04 源码](https://github.com/AMReX-Codes/amrex/tree/9219ba416b7ba2073dd1b12bf19fdce27391f17b)。源码归档无 Git 标签信息，运行横幅显示 26.03，版本按归档提交标识确定。为缩短构建时间，本次两套本地 CMake Release 配置均覆盖 `-DCMAKE_CXX_FLAGS_RELEASE="-O0 -DNDEBUG"`，并关闭 ccache。下表为正确性测试，不能用于估计生产速度。
+### 首次集成的回归结果（8a99d8c）
+
+首次集成使用 GNU C++ 14.2、CMake 4.5.1、Python 3.12、NumPy 2.3.5 和 [AMReX 26.04 源码](https://github.com/AMReX-Codes/amrex/tree/9219ba416b7ba2073dd1b12bf19fdce27391f17b)。源码归档无 Git 标签信息，运行横幅显示 26.03，版本按归档提交标识确定。为缩短构建时间，本次两套本地 CMake Release 配置均覆盖 `-DCMAKE_CXX_FLAGS_RELEASE="-O0 -DNDEBUG"`，并关闭 ccache。下表为正确性测试，不能用于估计生产速度。
 
 | 检验对象 | 实际结果 |
 |---|---|
@@ -72,6 +74,16 @@ CMake 已包含正式诊断源码。本次同步补齐两处 GNU Make 源文件�
 | 正磁场圆锥屏 | $9\times17$ 个方向、1024 个有效箱，Parseval 相对误差 $9.59\times10^{-16}$。从原始文本重算与直接分析返回的 34 个数组逐项一致 |
 
 双进程运行使用 MPICH 的 OFI 共享内存通道，设 `MPIR_CVAR_CH4_NETMOD=ofi FI_PROVIDER=shm FI_SHM_DISABLE_CMA=1 MPIR_CVAR_CH4_CMA_ENABLE=0` 以适应本地进程间通信限制。集群按自身 MPI 配置启动。未进行多节点、CUDA、V100、GNU Make 全编译或自洽等离子体工况测试。
+
+### 新增的空间偏振与时间窗回归
+
+增加本例后，使用 AMReX 26.04 的 Git 检出版本重新构建三维双精度 OpenMP 程序，关闭 MPI，编译参数同上。独立测试通过 30/30 项，时域辐射 CTest 通过 10/10 项，包含 5 个算例的运行和分析。另用实际可执行程序复跑两种时间窗和回旋例的 `--tiles --angular` 组合。前表的双进程验证属于首次集成，这次未对新增算例运行 MPI 或 CUDA。
+
+[径向偏振算例](radial.md)使用 [examples/_warpx.py](../examples/_warpx.py) 和回旋算例共用的单进程启动函数。每个子目录只接受一次运行，保存完整输入和标准输出。脚本对未使用的 WarpX 参数报错，避免输入名变动后悄悄跳过驱动场或诊断配置。
+
+- `examples.radial.check_screen` 在实际写出的角网格上检查径向偏振，检验频点、暗轴、半球积分和两种探测基。`equatorial_mean` 提供独立的解析参考。原生 `test_3d_time_domain_radiation_radial` 只需窄窗运行和分析。
+- `examples.radial.compare_windows` 负责配对宽窄窗。若改变 `n_time` 或采样间隔，请同步更新两窗的整数偏移 `PAD`、网格断言和输入，再按实际箱边界核对物理时刻。`tests/test_radial.py` 覆盖故意丢失边缘场、物理时钟错位和角环方向错误。
+- 新增算例后的完整验收命令为 `bash verify_cpu.sh`、`python -m examples.radial ../../build/bin/warpx.3d results/radial` 和本页开头的 CTest 命令。前两条从 `Tools/VectorTHz` 运行。增加测试后需要重新运行 CMake 配置，确认 CTest 已列出径向测试。
 
 ## 5. 修改和定位问题
 

@@ -2,8 +2,6 @@
 
 import argparse
 import json
-import os
-import subprocess
 from dataclasses import replace
 from pathlib import Path
 
@@ -11,27 +9,11 @@ import numpy as np
 from vthz import analyze, read_screen
 from vthz.reversal import compare
 
+from .._warpx import run_warpx
 from .check import N, R, check, check_file
 
 INPUTS = Path(__file__).resolve().parents[4] / "Examples/Tests/time_domain_radiation"
 PREFIX = "inputs_test_3d_time_domain_radiation_cyclotron_"
-
-
-def run_warpx(exe, deck, target, threads):
-    target.mkdir(parents=True, exist_ok=False)
-    (target / "inputs").write_text(deck, encoding="utf-8")
-    env = dict(os.environ, OMP_NUM_THREADS=str(threads))
-    env.pop("AMREX_INPUTS_FILE_PREFIX", None)
-    with (target / "run.log").open("w") as log:
-        cmd = [str(exe), "inputs", "amrex.abort_on_unused_inputs=1"]
-        proc = subprocess.run(
-            cmd, cwd=target, env=env, stdout=log, stderr=subprocess.STDOUT
-        )
-    if proc.returncode:
-        raise RuntimeError(
-            f"WarpX failed with exit code {proc.returncode}. See {target / 'run.log'}"
-        )
-    return target / "diags/reducedfiles/rad.txt"
 
 
 def tiles(deck, filtered):
