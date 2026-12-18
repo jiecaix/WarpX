@@ -104,9 +104,13 @@ TimeDomainRadiation::TimeDomainRadiation ()
     WARPX_ALWAYS_ASSERT_WITH_MESSAGE(
         m_n_time <= std::numeric_limits<int>::max() / m_n_components / m_n_theta / m_n_phi,
         "TimeDomainRadiation exceeds the int reduction limit. Reduce the screen size.");
-    WARPX_ALWAYS_ASSERT_WITH_MESSAGE(
-        m_time_min + m_dt_screen > m_time_min && m_time_max - m_dt_screen < m_time_max,
-        "TimeDomainRadiation bin width is not resolvable at this precision.");
+    // Rounding can collapse interior edges even when both end bins are distinct.
+    WARPX_ALWAYS_ASSERT_WITH_MESSAGE(std::isfinite(m_dt_screen) && m_dt_screen > amrex::Real(0),
+        "TimeDomainRadiation requires a finite positive bin width.");
+    for (int i = 1; i < m_n_time; ++i) {
+        WARPX_ALWAYS_ASSERT_WITH_MESSAGE(Time(i) > Time(i-1),
+            "TimeDomainRadiation requires distinct bin edges. Reduce n_time or shift the window.");
+    }
     m_num_grid_nodes = m_n_time * m_n_theta * m_n_phi;
 
     Allocate();

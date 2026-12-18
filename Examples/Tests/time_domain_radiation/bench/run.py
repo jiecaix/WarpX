@@ -1,4 +1,4 @@
-"""Small, deterministic, SI benchmarks. Run at the package root: python -m bench.run"""
+"""Analytic trajectories and reference solutions in SI units."""
 
 import hashlib
 import json
@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy as np
 
 from .adapters import finite_error, leapfrog_error
-from .cpu import EPS0, SNAPSHOTS, C, E, screen, segment, source
+from .cpu import EPS0, LIBRARIES, C, E, module_path, screen, segment
 
 F = 1.0e12
 W = 2 * np.pi * F
@@ -57,7 +57,7 @@ def boundaries():
     tests = []
     for a, b in cases:
         item = dict(a=a, b=b, exact=max(0.0, min(1.0, max(a, b)) - max(0.0, min(a, b))))
-        for snap in SNAPSHOTS:
+        for snap in LIBRARIES:
             item[snap] = float(segment(a, b, snapshot=snap)[0].sum())
         tests.append(item)
     rng = np.random.default_rng(2841)
@@ -167,7 +167,7 @@ def convergence():
     rows = []
     for steps in (128, 256, 512, 1024, 2048):
         row = dict(steps=steps)
-        for snap in SNAPSHOTS:
+        for snap in LIBRARIES:
             field = screen(trajectory(steps), n, (0.0, T), [theta], snapshot=snap)
             row[snap] = rel(field[:, 0, 0] @ e_theta, exact)
             if rows:
@@ -239,10 +239,13 @@ def radial(path=None):
 def main():
     root = Path("results")
     root.mkdir(exist_ok=True)
-    hashes = {name: hashlib.sha256(source(name)).hexdigest() for name in SNAPSHOTS}
+    hashes = {
+        name: hashlib.sha256(module_path(name).read_bytes()).hexdigest()
+        for name in LIBRARIES
+    }
     report = dict(
-        kernel_sha256=hashes,
-        method="Serial C++ kernel with minimal CPU shims; analytic trajectories",
+        module_sha256=hashes,
+        method="WarpX CPU kernel on analytic trajectories",
         python=platform.python_version(),
         numpy=np.__version__,
         f_Hz=F,

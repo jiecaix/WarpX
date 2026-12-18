@@ -1,4 +1,4 @@
-"""Command-line entry point. See README.md for working examples."""
+"""Analyze a WarpX time-domain radiation screen."""
 
 from __future__ import annotations
 

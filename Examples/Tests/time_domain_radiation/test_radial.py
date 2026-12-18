@@ -4,7 +4,7 @@ import unittest
 from dataclasses import replace
 
 import numpy as np
-from examples.radial import PAD, SHAPE, check_screen, compare_windows, equatorial_mean
+from analysis_radial import PAD, SHAPE, check_screen, compare_windows, equatorial_mean
 from vthz.io import Screen
 from vthz.optics import basis
 

@@ -40,6 +40,7 @@ Models & Algorithms
    models_algorithms/electromagnetic_pic
    models_algorithms/electrostatic_pic
    models_algorithms/kinetic_fluid_hybrid_model
+   time_domain_radiation
 
 .. _theory-grid:
 

@@ -41,7 +41,10 @@ public:
             m_filter_unistride > 1 || m_filter_do_function;
     }
 
-    [[nodiscard]] amrex::Real Time (int i) const { return m_time_min + i*m_dt_screen; }
+    [[nodiscard]] amrex::Real Time (int i) const
+    {
+        return i == m_n_time - 1 ? m_time_max : m_time_min + i*m_dt_screen;
+    }
     [[nodiscard]] amrex::Real Theta (int i) const { return m_theta_min + i*m_dtheta; }
     [[nodiscard]] amrex::Real Phi (int i) const { return m_phi_min + i*m_dphi; }
 

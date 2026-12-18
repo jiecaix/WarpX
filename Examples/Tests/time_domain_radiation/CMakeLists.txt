@@ -55,3 +55,27 @@ add_warpx_test(
     OFF  # checksum
     OFF  # dependency
 )
+
+# Optional analytic checks on CPU. Build with the same AMReX and physical
+# constants as WarpX. The module is excluded from normal builds and installs.
+if(TARGET app_3d AND WarpX_PRECISION STREQUAL "DOUBLE" AND
+   (WarpX_COMPUTE STREQUAL "OMP" OR WarpX_COMPUTE STREQUAL "NOACC"))
+    if(NOT Python_EXECUTABLE)
+        find_package(Python COMPONENTS Interpreter REQUIRED)
+    endif()
+    add_library(time_domain_radiation_cpu MODULE EXCLUDE_FROM_ALL bench/bridge.cpp)
+    target_link_libraries(time_domain_radiation_cpu PRIVATE WarpX::thirdparty::amrex_3d)
+    target_include_directories(time_domain_radiation_cpu PRIVATE "${WarpX_SOURCE_DIR}/Source")
+    set_target_properties(time_domain_radiation_cpu PROPERTIES
+        LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}"
+        WINDOWS_EXPORT_ALL_SYMBOLS ON
+    )
+    add_custom_target(check_time_domain_radiation
+        COMMAND ${CMAKE_COMMAND} -E env
+            "PYTHONPATH=${WarpX_SOURCE_DIR}/Tools/PostProcessing"
+            "WARPX_TDR_LIBRARY=$<TARGET_FILE:time_domain_radiation_cpu>"
+            "${Python_EXECUTABLE}" -m unittest discover -s "${CMAKE_CURRENT_SOURCE_DIR}" -v
+        DEPENDS time_domain_radiation_cpu
+        VERBATIM
+    )
+endif()

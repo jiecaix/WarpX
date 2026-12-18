@@ -7,9 +7,9 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import numpy as np
-from bench.cpu import screen
+from analysis_cyclotron import B0, DT, E_CHARGE, M_E, C, N, T, U, run
 
-from .check import B0, DT, E_CHARGE, M_E, C, N, T, U, run
+from .cpu import screen
 
 
 def boris(u, dt, sign):
@@ -68,7 +68,7 @@ def selftest():
             else:
                 raise AssertionError("Malformed signal was accepted")
     return {
-        "source": "synthetic Boris + patched CPU header, not a WarpX simulation",
+        "source": "Python Boris replay through the WarpX CPU kernel",
         "negative_controls_rejected": 4,
         **report,
     }

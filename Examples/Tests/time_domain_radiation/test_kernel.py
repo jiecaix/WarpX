@@ -1,4 +1,4 @@
-"""These tests compile the actual supplied WarpX kernel headers, in serial only."""
+"""Check the WarpX CPU kernel with analytic particle trajectories."""
 
 import unittest
 
@@ -11,10 +11,10 @@ from bench.cpu import segment
 class KernelTests(unittest.TestCase):
     def test_clipping(self):
         stats = run.boundaries()
-        if "upstream" in stats["cases"][0]:
-            self.assertEqual(stats["cases"][0]["upstream"], 0.0)
+        if "baseline" in stats["cases"][0]:
+            self.assertEqual(stats["cases"][0]["baseline"], 0.0)
         for row in stats["cases"]:
-            self.assertAlmostEqual(row["patched"], row["exact"], delta=1e-14)
+            self.assertAlmostEqual(row["current"], row["exact"], delta=1e-14)
         self.assertLess(stats["max_abs_error"], 5e-14)
 
     def test_partition_and_sentinel(self):
@@ -55,12 +55,12 @@ class KernelTests(unittest.TestCase):
     def test_off_axis_convergence(self):
         rows = run.convergence()["relative_l2"]
         self.assertTrue(
-            all(a["patched"] > b["patched"] for a, b in zip(rows, rows[1:]))
+            all(a["current"] > b["current"] for a, b in zip(rows, rows[1:]))
         )
-        self.assertGreater(np.log2(rows[0]["patched"] / rows[-1]["patched"]) / 4, 1.7)
-        self.assertLess(rows[-1]["patched"], 2.0e-5)
-        if "upstream" in rows[-1]:
-            self.assertLess(rows[-1]["patched"], 0.05 * rows[-1]["upstream"])
+        self.assertGreater(np.log2(rows[0]["current"] / rows[-1]["current"]) / 4, 1.7)
+        self.assertLess(rows[-1]["current"], 2.0e-5)
+        if "baseline" in rows[-1]:
+            self.assertLess(rows[-1]["current"], 0.05 * rows[-1]["baseline"])
 
     def test_spherical_energy_balance(self):
         errors = [x["relative_error"] for x in run.energy()["refinement"]]

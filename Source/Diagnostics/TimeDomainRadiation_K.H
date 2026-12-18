@@ -93,52 +93,32 @@ namespace warpx::diagnostics::time_domain_radiation
     }
 
     AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
-    void accumulate_particle (
-        TimeDomainRadiationDeviceData const& data,
-        amrex::Real const x,
-        amrex::Real const y,
-        amrex::Real const z,
-        amrex::Real const x_prev,
-        amrex::Real const y_prev,
-        amrex::Real const z_prev,
-        amrex::Real const ux,
-        amrex::Real const uy,
-        amrex::Real const uz,
-        amrex::Real const ux_prev,
-        amrex::Real const uy_prev,
-        amrex::Real const uz_prev,
-        amrex::Real const time,
-        amrex::Real const dt,
-        amrex::Real const charge,
-        bool const leapfrog = false) noexcept
+    amrex::GpuArray<amrex::Real, 3> particle_beta (
+        amrex::Real const ux, amrex::Real const uy, amrex::Real const uz) noexcept
     {
-        if (!(dt > amrex::Real(0))) { return; }
-        amrex::Real const gamma = std::sqrt(amrex::Real(1) + ux*ux + uy*uy + uz*uz);
-        amrex::Real const gamma_prev =
-            std::sqrt(amrex::Real(1) + ux_prev*ux_prev + uy_prev*uy_prev + uz_prev*uz_prev);
-        amrex::GpuArray<amrex::Real, 3> const beta{
-            ux / gamma, uy / gamma, uz / gamma};
-        amrex::GpuArray<amrex::Real, 3> const beta_prev{
-            ux_prev / gamma_prev, uy_prev / gamma_prev, uz_prev / gamma_prev};
-        amrex::GpuArray<amrex::Real, 3> const beta_dot{
-            (beta[0] - beta_prev[0]) / dt,
-            (beta[1] - beta_prev[1]) / dt,
-            (beta[2] - beta_prev[2]) / dt};
-        // Explicit WarpX full push: x at n,n+1 but momenta at n-1/2,n+1/2.
-        // A trajectory replay can instead supply synchronous endpoints.
+        auto const gamma = std::sqrt(amrex::Real(1) + ux*ux + uy*uy + uz*uz);
+        return {ux / gamma, uy / gamma, uz / gamma};
+    }
+
+    // Positions and velocities here refer to the same two source times.
+    AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
+    void accumulate_segment (
+        TimeDomainRadiationDeviceData const& data,
+        amrex::GpuArray<amrex::Real, 3> const& xl,
+        amrex::GpuArray<amrex::Real, 3> const& xr,
+        amrex::GpuArray<amrex::Real, 3> const& beta_prev,
+        amrex::GpuArray<amrex::Real, 3> const& beta,
+        amrex::Real const tr, amrex::Real const dt, amrex::Real const charge) noexcept
+    {
         using Real = amrex::Real;
-        Real const half = Real(0.5);
-        Real const tr = leapfrog ? time - half * dt : time;
+        if (!(dt > Real(0))) { return; }
         Real const tl = tr - dt;
-        amrex::GpuArray<Real, 3> xl{x_prev, y_prev, z_prev};
-        amrex::GpuArray<Real, 3> xr{x, y, z};
-        amrex::GpuArray<Real, 3> bm{};
+        Real const half = Real(0.5);
+        amrex::GpuArray<Real, 3> beta_mid{};
+        amrex::GpuArray<Real, 3> beta_dot{};
         for (int j = 0; j < 3; ++j) {
-            bm[j] = half * (beta_prev[j] + beta[j]);
-            if (leapfrog) {
-                xr[j] = xl[j] + half * (xr[j] - xl[j]);
-                xl[j] -= half * dt * PhysConst::c * beta_prev[j];
-            }
+            beta_mid[j] = half * (beta_prev[j] + beta[j]);
+            beta_dot[j] = (beta[j] - beta_prev[j]) / dt;
         }
 
         for (int ith = 0; ith < data.n_theta; ++ith) {
@@ -182,7 +162,7 @@ namespace warpx::diagnostics::time_domain_radiation
 
                 amrex::Real const one_minus_n_dot_beta =
                     amrex::Real(1) -
-                    (n[0]*bm[0] + n[1]*bm[1] + n[2]*bm[2]);
+                    (n[0]*beta_mid[0] + n[1]*beta_mid[1] + n[2]*beta_mid[2]);
                 amrex::Real const denom =
                     one_minus_n_dot_beta * one_minus_n_dot_beta * one_minus_n_dot_beta
                     * radius;
@@ -191,9 +171,9 @@ namespace warpx::diagnostics::time_domain_radiation
                 }
 
                 amrex::GpuArray<amrex::Real, 3> const a{
-                    n[0] - bm[0],
-                    n[1] - bm[1],
-                    n[2] - bm[2]};
+                    n[0] - beta_mid[0],
+                    n[1] - beta_mid[1],
+                    n[2] - beta_mid[2]};
                 amrex::GpuArray<amrex::Real, 3> const b{
                     a[1]*beta_dot[2] - a[2]*beta_dot[1],
                     a[2]*beta_dot[0] - a[0]*beta_dot[2],
@@ -209,6 +189,40 @@ namespace warpx::diagnostics::time_domain_radiation
                 deposit_segment(data, time_ret, time_ret_prev, far_field, ith, iph);
             }
         }
+    }
+
+    // The explicit push stores positions at n and n+1, and momenta at n-1/2
+    // and n+1/2. Reconstruct the two positions at the momentum times.
+    AMREX_GPU_HOST_DEVICE AMREX_FORCE_INLINE
+    void accumulate_particle (
+        TimeDomainRadiationDeviceData const& data,
+        amrex::Real const x,
+        amrex::Real const y,
+        amrex::Real const z,
+        amrex::Real const x_prev,
+        amrex::Real const y_prev,
+        amrex::Real const z_prev,
+        amrex::Real const ux,
+        amrex::Real const uy,
+        amrex::Real const uz,
+        amrex::Real const ux_prev,
+        amrex::Real const uy_prev,
+        amrex::Real const uz_prev,
+        amrex::Real const time,
+        amrex::Real const dt,
+        amrex::Real const charge) noexcept
+    {
+        using Real = amrex::Real;
+        auto const beta_prev = particle_beta(ux_prev, uy_prev, uz_prev);
+        auto const beta = particle_beta(ux, uy, uz);
+        amrex::GpuArray<Real, 3> xl{x_prev, y_prev, z_prev};
+        amrex::GpuArray<Real, 3> xr{x, y, z};
+        Real const half = Real(0.5);
+        for (int j = 0; j < 3; ++j) {
+            xr[j] = xl[j] + half * (xr[j] - xl[j]);
+            xl[j] -= half * dt * PhysConst::c * beta_prev[j];
+        }
+        accumulate_segment(data, xl, xr, beta_prev, beta, time - half * dt, dt, charge);
     }
 }
 

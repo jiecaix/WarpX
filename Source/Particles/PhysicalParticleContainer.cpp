@@ -1653,7 +1653,7 @@ PhysicalParticleContainer::AccumulateTimeDomainRadiation (
             warpx::diagnostics::time_domain_radiation::accumulate_particle(
                 data, x, y, z, x_prev[ip], y_prev[ip], z_prev[ip],
                 ux_norm, uy_norm, uz_norm, ux_prev_norm, uy_prev_norm, uz_prev_norm,
-                time, dt, q * wp[ip], /*leapfrog=*/true);
+                time, dt, q * wp[ip]);
         });
         return;
     }
@@ -1711,7 +1711,7 @@ PhysicalParticleContainer::AccumulateTimeDomainRadiation (
         warpx::diagnostics::time_domain_radiation::accumulate_particle(
             data, x, y, z, x_prev[ip], y_prev[ip], z_prev[ip],
             ux_norm, uy_norm, uz_norm, ux_prev_norm, uy_prev_norm, uz_prev_norm,
-            time, dt, q * wp[ip], /*leapfrog=*/true);
+            time, dt, q * wp[ip]);
     });
 #endif
 }

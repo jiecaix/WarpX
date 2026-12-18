@@ -6,13 +6,12 @@ from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
+from analysis_cyclotron import N, R, check, check_file
+from run_common import run_warpx
 from vthz import analyze, read_screen
 from vthz.reversal import compare
 
-from .._warpx import run_warpx
-from .check import N, R, check, check_file
-
-INPUTS = Path(__file__).resolve().parents[4] / "Examples/Tests/time_domain_radiation"
+INPUTS = Path(__file__).resolve().parent
 PREFIX = "inputs_test_3d_time_domain_radiation_cyclotron_"
 
 

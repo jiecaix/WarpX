@@ -1,4 +1,4 @@
-"""Strict reader for TimeDomainRadiationDiag.cpp at 440d99d.
+"""Strict reader for the WarpX TimeDomainRadiation reduced diagnostic.
 
 Two sequential passes. Memory is bounded by one output field, the angular
 mesh and a chunk of ASCII rows. No whole-run list of particle/field records.

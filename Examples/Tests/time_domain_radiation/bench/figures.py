@@ -37,7 +37,7 @@ def convergence():
     fig, (a, b) = plt.subplots(1, 2, figsize=(9, 3.15), layout="constrained")
     rows = data["convergence"]["relative_l2"]
     x = [r["steps"] for r in rows]
-    for k, c, title in [("upstream", warm, "Original"), ("patched", teal, "Midpoint")]:
+    for k, c, title in [("baseline", warm, "Baseline"), ("current", teal, "Midpoint")]:
         if k not in rows[0]:
             continue
         y = [r[k] for r in rows]

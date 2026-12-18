@@ -32,8 +32,6 @@ WarpX scales to the world's largest supercomputers and was awarded the [2022 ACM
 In order to learn how to install and run the code, please see the online documentation:
 https://warpx.readthedocs.io
 
-See the [vector THz guide](Tools/VectorTHz/README.md) for coherent time-domain radiation, polarization analysis and runnable 3D tests on this branch.
-
 To contact the developers, feel free to open an issue on this repo, or visit our discussions page at https://github.com/BLAST-WarpX/warpx/discussions
 
 ## Contributing

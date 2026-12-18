@@ -1,8 +1,8 @@
 import unittest
 
 import numpy as np
-from examples.cyclotron.check import DT, N
-from examples.cyclotron.selftest import replay
+from analysis_cyclotron import DT, N
+from bench.boris import replay
 from vthz.optics import analyze
 from vthz.reversal import compare
 

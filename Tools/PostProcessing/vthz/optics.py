@@ -1,6 +1,6 @@
 """Angle-resolved diagnostics for coherent time-domain radiation in SI units.
 
-See docs/optics.md for conventions. No implicit time shifts, detrending, one-sided
+No implicit time shifts, detrending, one-sided
 amplitude doubling, deconvolution, phase unwrapping or missing-angle extrapolation.
 """
 
